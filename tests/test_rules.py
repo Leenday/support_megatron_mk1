@@ -46,15 +46,29 @@ def test_find_identifiers_keeps_placeholders():
         "portal.example.ru",
         "<acc_num>",
         "[phone]",
+        "[PHONE]",
+        "[ТЕЛЕФОН]",
+        "<номер_договора>",
     ],
 )
 def test_looks_like_identifier(value):
     assert looks_like_identifier(value)
 
 
-@pytest.mark.parametrize("value", ["asdfgh", "VPN", "Wi-Fi", "e-mail", "бухгалтерия", "a. b", ""])
+@pytest.mark.parametrize(
+    "value", ["asdfgh", "VPN", "Wi-Fi", "e-mail", "бухгалтерия", "a. b", "", "[]", "[два слова]"]
+)
 def test_plain_words_are_not_identifiers(value):
     assert not looks_like_identifier(value)
+
+
+def test_cyrillic_placeholder_is_kept():
+    """#82: anonymised sets write placeholders in Cyrillic, and the filter dropped them."""
+    text = "Клиент [ФИО] не может войти, звонил с [ТЕЛЕФОН]"
+    fixed, log = apply_rules(ticket(["[ТЕЛЕФОН]", "[ФИО]"]), text)
+    assert fixed.identifiers == ["[ТЕЛЕФОН]", "[ФИО]"]
+    assert log.shape_dropped == []
+    assert find_identifiers(text) == ["[ФИО]", "[ТЕЛЕФОН]"]
 
 
 def test_review_example_drops_the_word_and_keeps_the_number():

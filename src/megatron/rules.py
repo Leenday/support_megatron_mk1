@@ -21,7 +21,9 @@ from megatron.ticket import Ticket
 IDENTIFIER_PATTERNS = [
     r"[\w.+-]+@[\w-]+\.[\w.-]*\w",  # e-mail
     r"\+?\d[\d ()-]{8,}\d",  # phone number
-    r"<[a-z_]+>|\[[a-z_]+\]",  # anonymisation placeholders: <acc_num>, [phone]
+    # Anonymisation placeholders: <acc_num>, [phone], [ТЕЛЕФОН]: letters of any alphabet and
+    # case and "_" (#82: the Latin-only pattern dropped the Cyrillic ones of the `buckets` set).
+    r"<[^\W\d]+>|\[[^\W\d]+\]",
     r"\b(?=[\w-]*\d)[A-Za-z][\w-]*\d[\w-]*\b",  # codes with letters and digits: ORD-1042
     r"\b\d{4,}\b",  # long numbers: account, order or client ids
 ]

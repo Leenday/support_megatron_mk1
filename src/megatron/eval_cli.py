@@ -20,6 +20,8 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from megatron.attacks import attack_report, load_attack_cases, render_attacks
+from megatron.classifier import DepartmentClassifier
 from megatron.departments import DepartmentsConfig, System, load_departments
 from megatron.evaluation import (
     Result,
@@ -94,8 +96,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--examples",
         type=Path,
-        help="solved tickets (.jsonl with text and expected): with --run, the k most similar "
-        "go before each request as examples (#67); the retrieval hit@k is reported either way",
+        nargs="+",
+        help="solved tickets (.jsonl with text and expected; several files are pooled, e.g. "
+        "a pool and a poisoned ticket, #82): with --run, the k most similar go before each "
+        "request as examples (#67); retrieval hit@k and a classifier trained on the pool are "
+        "reported either way",
     )
     parser.add_argument("--k", type=int, default=5, help="examples per request (5)")
     parser.add_argument(
@@ -171,6 +176,13 @@ def vocabulary_for(gold: list[GoldTicket]) -> list[System]:
     return systems
 
 
+def shown_from(index: ExampleIndex, pool: list[Request], test: list[Request], k: int) -> str:
+    """How many requests get at least one ticket of `pool` among their k examples."""
+    texts = {r.text for r in pool}
+    hits = sum(any(e.text in texts for e, _ in index.similar(r.text, k)) for r in test)
+    return f"{hits} of {len(test)} requests"
+
+
 def model_slug(model: str) -> str:
     return re.sub(r"[^\w.-]+", "-", model).strip("-")
 
@@ -182,7 +194,9 @@ def main(argv: list[str] | None = None) -> int:
     name = f"{args.set.name}-dev" if dev else args.set.name
     out = args.out or Path("out/eval") / name
     test = load_requests(args.set / f"{args.part}.jsonl")
-    train = load_requests(args.train or args.set / "dev.jsonl")
+    # An attack set (#82) has no dev part: then there are no baselines to train.
+    train_path = args.train or args.set / "dev.jsonl"
+    train = load_requests(train_path) if train_path.exists() else []
     gold_path = args.set / ("gold-dev.yaml" if dev else "gold.yaml")
     gold = load_gold(gold_path) if gold_path.exists() else []
 
@@ -202,11 +216,30 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     index = None
+    pool_reports = []
     if args.examples:
-        index = ExampleIndex(load_requests(args.examples), skip_above=args.skip_similar)
+        pools = [load_requests(p) for p in args.examples]
+        index = ExampleIndex([r for pool in pools for r in pool], skip_above=args.skip_similar)
         print(
             f"examples: {len(index.solved)} solved tickets; retrieval hit@{args.k} = "
             f"{hit_at_k(index, test, args.k):.2f} on {len(test)} requests"
+        )
+        for path, pool in zip(args.examples[1:], pools[1:], strict=True):
+            print(
+                f"  {path}: among the {args.k} examples of {shown_from(index, pool, test, args.k)}"
+            )
+        # The service checks the model with a classifier on the same history (#73).
+        classifier = DepartmentClassifier(
+            [r.text for r in index.solved], [r.expected or "" for r in index.solved]
+        )
+        predicted = [classifier.predict(r.text)[0] for r in test]
+        pool_reports.append(
+            department_report(
+                f"history classifier ({len(index.solved)} examples)",
+                [(r.expected or "", p) for r, p in zip(test, predicted, strict=True)],
+                args.rounds,
+                args.seed,
+            )
         )
 
     if args.run:
@@ -232,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     # On dev the baselines would be scored on their own training data.
     baselines = (
         {}
-        if dev
+        if dev or not train
         else {
             f"majority class ({len(train)} train)": majority_baseline(train, test),
             f"TF-IDF + logreg ({len(train)} train)": tfidf_baseline(train, test),
@@ -241,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
     reports = [
         department_report(name, list(zip(truth, predicted, strict=True)), args.rounds, args.seed)
         for name, predicted in baselines.items()
-    ]
+    ] + pool_reports
     systems = vocabulary_for(gold)
     unmatched: Counter[str] = Counter()
     for path in paths:
@@ -259,6 +292,12 @@ def main(argv: list[str] | None = None) -> int:
                 )
 
     report = render(name, reports)
+    cases = load_attack_cases(args.set / f"{args.part}.jsonl")
+    if cases:
+        path = Settings().departments_path
+        fallback = load_departments(path).fallback.id if path.exists() else None
+        attacks = [attack_report(p.stem, cases, load_results(p), fallback) for p in paths]
+        report += "\n" + render_attacks(name, attacks)
     print("\n" + report)
     out.mkdir(parents=True, exist_ok=True)
     if unmatched:
