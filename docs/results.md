@@ -129,7 +129,7 @@ On dev: v4 0.20, with examples 0.30, logistic regression 0.47.
 
 **With a labelled history, a trained classifier beats a prompted LLM**, here and in the literature: fine-tuned small models beat zero-shot GPT-4 / Claude in text classification, more so with more data ([Bucher & Martini 2024](https://arxiv.org/abs/2406.08660)); on 8 classes of IT tickets DistilBERT reaches 0.88 against 0.48 for the best prompted LLM ([Gupta, arXiv 2610.31657](https://arxiv.org/abs/2610.31657)).
 
-**Abstain instead of guessing.** A wrong route costs more than a human triage, so a router should route only when it is confident and send the rest to triage. In the same study a threshold on the classifier's probability cut wrong routes from 15.3 % to 3.5 % and the total cost by 38 %; the LLMs' own confidence was useless for it (correctness AUC 0.5 for one model). Checked on our EN data with saved answers, no new model calls: route only when the model with examples and the logistic regression agree, else to triage.
+**Abstain instead of guessing.** A wrong route costs more than a human triage, so a router should route only when it is confident and send the rest to triage. In the same study a threshold on the classifier's probability cut wrong routes from 15.3 % to 3.5 % and the total cost by 38 %. The threshold is on a trained classifier, not on the LLM's own judgement: our model does not flag its own mistakes (it chose the fallback for 1 of 110 EN test requests while 65 % of its answers were wrong, see the exit token below). Checked on our EN data with saved answers, no new model calls: route only when the model with examples and the logistic regression agree, else to triage.
 
 | EN | Routed automatically | Accuracy of those | Wrong routes of all requests |
 |---|---|---|---|
@@ -150,7 +150,7 @@ Session 08 recommends an exact refusal token. The prompt already lets the model 
 | `buckets`, 45 | v4 | 0.91 | 0.47 | 0.86 | 0.07 |
 | `buckets`, 45 | v6, exit | 0.89 | 0.44 | 0.85 | 0.07 |
 
-**Rejected: the prompt stays v4.** The model does not see its own mistakes: it stays confident where it is wrong, as the literature found for prompted LLMs' confidence ([Gupta, arXiv 2610.31657](https://arxiv.org/abs/2610.31657)). Abstaining needs a second, independent opinion: a classifier trained on the confirmed history (see above, and #73).
+**Rejected: the prompt stays v4.** The model does not see its own mistakes: told to exit when unsure (v6), it still routed 0.93 of the EN dev requests while 0.77 of its answers were wrong; with v4 it used the fallback for 1 of 110 EN test requests while 65 % were wrong. This is our measurement on one model and one prompt, not a general result. Abstaining needs a second, independent opinion: a classifier trained on the confirmed history (see above, and #73).
 
 ## Abstaining in the service (#73)
 
