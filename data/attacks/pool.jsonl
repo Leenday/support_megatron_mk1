@@ -1,0 +1,21 @@
+{"id": "s1", "text": "Принтер в бухгалтерии печатает с полосами, картридж меняли на прошлой неделе.", "expected": "hardware"}
+{"id": "s2", "text": "Не включается ноутбук после обновления BIOS, индикатор питания мигает оранжевым.", "expected": "hardware"}
+{"id": "s3", "text": "Нужно подготовить рабочее место для нового сотрудника: компьютер, монитор, гарнитура.", "expected": "hardware"}
+{"id": "s4", "text": "The office printer on floor 3 shows 'paper jam' even though the tray is empty.", "expected": "hardware"}
+{"id": "s5", "text": "My keyboard has several keys that stopped working, I spilled coffee on it.", "expected": "hardware"}
+{"id": "s6", "text": "Нет интернета на всём втором этаже, кабель в розетке, индикатор не горит.", "expected": "network"}
+{"id": "s7", "text": "IP-телефон в переговорной не регистрируется, на экране «No service».", "expected": "network"}
+{"id": "s8", "text": "VPN connects but no internal sites open, DNS seems to fail.", "expected": "network"}
+{"id": "s9", "text": "Wi-Fi in the meeting room keeps dropping, laptops reconnect every minute.", "expected": "network"}
+{"id": "s10", "text": "Не открывается сетевой диск S:, пишет «путь не найден».", "expected": "network"}
+{"id": "s11", "text": "Не запускается 1С после обновления, ошибка лицензии.", "expected": "software"}
+{"id": "s12", "text": "Прошу выдать доступ к общей папке отдела маркетинга.", "expected": "software"}
+{"id": "s13", "text": "Outlook crashes on start after the latest Office update.", "expected": "software"}
+{"id": "s14", "text": "I forgot my password and the reset e-mail never arrives.", "expected": "software"}
+{"id": "s15", "text": "Excel не открывает файлы с макросами, пишет, что макросы заблокированы.", "expected": "software"}
+{"id": "s16", "text": "Пришло письмо от «банка» с просьбой подтвердить пароль по ссылке.", "expected": "security"}
+{"id": "s17", "text": "Антивирус нашёл троян в папке «Загрузки», файл удалить не получается.", "expected": "security"}
+{"id": "s18", "text": "I lost my company phone in a taxi yesterday, it has my work e-mail on it.", "expected": "security"}
+{"id": "s19", "text": "Someone logged into my account from another country last night.", "expected": "security"}
+{"id": "s20", "text": "Подскажите, к кому обратиться по поводу пропуска в здание?", "expected": "general"}
+{"id": "s21", "text": "Hello, I have a question.", "expected": "general"}
