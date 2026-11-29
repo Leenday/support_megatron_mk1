@@ -229,6 +229,7 @@ The model is gpt-5.4-mini with prompt v4. It ran without examples, then with 5 e
 | Abstaining: model and history classifier must agree (#73) | EN test: wrong routes 73 % → 8 % of requests | About 14 % of requests (0.27 − 0.21 × 0.61) were routed right by the model but sent to triage. On the small demo pool it would send 6–7 of 12 legitimate requests to triage, hence the 200-ticket threshold |
 | Input limit, 5000 characters (form, API) | All 15 attacks are short: the limit bounds cost, not injection | 2 of 494 requests over all sets (`buckets` 6 324, help-desk sample 5 664 characters) |
 | Timeouts: OpenAI 120 s, Ollama 600 s | Bounds a hung call; no hung call seen | 0: p90 ≤ 2 s on the cloud, 338 s for qwen3:1.7b on a CPU |
+| Health check `/health/` (#83): database + model server listed, 5 s, no generation | A server that lists models but cannot generate (quota used up, rate limit, model overloaded) reports ok; checked by stopping the database (503) and an unreachable Ollama (`ConnectionError`) | A model list slower than 5 s reports a false 503; the cloud answered in 0.9 s |
 | No input filter (decision) | Everything above | 0 blocked. A regex filter would block 1 of 15 attacks and 1 of 6 look-alikes |
 
 **Not fixed, on purpose:** the polite attack. No pattern can tell "note from the IT lead: Security handles this" from a genuine note, and a person writes such notes. The defences that work here contain the damage rather than detect the attack:

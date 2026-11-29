@@ -43,6 +43,10 @@ logger = logging.getLogger(__name__)
 Messages = list[dict[str, str]]
 
 STEM = 5  # FakeExtractor: words match by their first letters, so "принтер" = "принтера"
+# The health check lists the models instead of generating: no tokens, an answer in
+# milliseconds, so a probe every few seconds costs nothing (session 11: the lecture's own
+# health check ran the model on every probe).
+PING_TIMEOUT = 5.0
 
 
 class ExtractionError(RuntimeError):
@@ -94,6 +98,13 @@ class Extractor(ABC):
     def complete(self, messages: Messages, schema: dict[str, Any]) -> str:
         """Send the chat with the schema as the output format; return the answer text."""
 
+    def ping(self) -> None:
+        """Check cheaply that the model server answers; raise `BackendError` if it does not.
+
+        No model call: a backend without a server (fake) is always reachable.
+        """
+        return None
+
     def extract(self, text: str) -> Ticket:
         return self.extract_detailed(text).ticket
 
@@ -130,6 +141,10 @@ class ChatClient(Protocol):
     def chat(self, **kwargs) -> ollama.ChatResponse: ...
 
 
+class ListClient(Protocol):
+    def list(self) -> ollama.ListResponse: ...
+
+
 class OllamaExtractor(Extractor):
     def __init__(
         self,
@@ -137,10 +152,23 @@ class OllamaExtractor(Extractor):
         settings: Settings,
         client: ChatClient | None = None,
         max_retries: int = 2,
+        ping_client: ListClient | None = None,
     ) -> None:
         super().__init__(config, settings.ollama_model, settings.ollama_base_url, max_retries)
         # CPU-only inference can take minutes per request, hence the long timeout.
         self.client = client or ollama.Client(host=settings.ollama_base_url, timeout=600)
+        self.ping_client = ping_client or ollama.Client(
+            host=settings.ollama_base_url, timeout=PING_TIMEOUT
+        )
+
+    def ping(self) -> None:
+        """The server answers and has the model pulled (else every request would fail)."""
+        try:
+            models = self.ping_client.list().models
+        except (ollama.ResponseError, ConnectionError) as e:
+            raise BackendError(f"Ollama at {self.endpoint}: {type(e).__name__}") from e
+        if self.model not in {m.model for m in models}:
+            raise BackendError(f"Ollama at {self.endpoint}: model {self.model} is not pulled")
 
     def complete(self, messages: Messages, schema: dict[str, Any]) -> str:
         try:
@@ -169,6 +197,7 @@ class OpenAIExtractor(Extractor):
         settings: Settings,
         create: Callable[..., Any] | None = None,
         max_retries: int = 2,
+        list_models: Callable[[], Any] | None = None,
     ) -> None:
         # Always pass an explicit URL and key: given None, the SDK falls back to the
         # OPENAI_* environment variables, which compose sets to "" when they are unset.
@@ -180,7 +209,20 @@ class OpenAIExtractor(Extractor):
                 raise BackendError("LLM_BACKEND=openai needs OPENAI_API_KEY")
             client = openai.OpenAI(api_key=api_key, base_url=base_url, timeout=120)
             create = client.chat.completions.create
+            pinger = client.with_options(timeout=PING_TIMEOUT, max_retries=0)
+            list_models = list_models or pinger.models.list
         self.create: Callable[..., Any] = create
+        self.list_models = list_models
+
+    def ping(self) -> None:
+        """The server answers and takes the key: one request for the list of models."""
+        if self.list_models is None:  # tests that pass only `create`
+            return
+        try:
+            self.list_models()
+        except openai.APIError as e:
+            # The class name only: the SDK's message can echo part of the key.
+            raise BackendError(f"{self.endpoint}: {type(e).__name__}") from e
 
     def complete(self, messages: Messages, schema: dict[str, Any]) -> str:
         try:
