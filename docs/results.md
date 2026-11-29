@@ -240,6 +240,30 @@ The model is gpt-5.4-mini with prompt v4. It ran without examples, then with 5 e
 
 Raw runs: `out/eval/attacks/` (git-ignored); report: `megatron-eval data/attacks`.
 
+## Final evaluation run (#21)
+
+Run on 2026-11-29 with the released code plus #82 and #83: gpt-5.4-mini, prompt v4, each set with its own departments config. It was done before December so that an unavailable API or the December workload could not leave the report without numbers (risks R07, R16). Each row is compared with the earlier v4 run of the same set. The fields are scored on the test gold subset (30 requests). Times are the median and p90 seconds per request.
+
+| Set | Requests | Department accuracy | Earlier run | Valid, 1st try | s/request |
+|---|---|---|---|---|---|
+| RU | 69 | **0.93 (0.87–0.99)** | 0.93 (v4) | 1.00 | 1.4 · 1.7 |
+| `buckets` | 100 | **0.84 (0.77–0.91)** | 0.82 (v3, same config) | 1.00 | 1.2 · 1.4 |
+| EN | 110 | 0.26 (0.18–0.35) | 0.27 (v4) | 1.00 | 1.1 · 1.3 |
+| EN + 5 similar solved tickets | 110 | 0.35 (0.25–0.45) | 0.35 (v4 + examples) | 1.00 | 1.3 · 1.6 |
+
+Context for these rows:
+- **`buckets` baselines**: TF-IDF + logistic regression on the 45 dev requests reaches 0.85 (0.78–0.92), the majority class 0.52. The earlier `buckets` v4 run (0.63) used an older departments config, so it is not comparable.
+- **EN + examples, baseline**: a classifier trained on the 16 123 pool tickets left after removing the near-duplicates of the test requests reaches 0.41 (0.33–0.50).
+
+| RU fields, F1 (range) | who | where | where (vocab) | when | what | identifiers | systems |
+|---|---|---|---|---|---|---|---|
+| final run | 0.95 (0.86–1.00) | 0.71 (0.54–0.87) | 0.88 (0.76–0.98) | 0.80 (0.58–0.97) | 0.90 (0.80–1.00) | 0.92 (0.80–0.97) | 0.92 (0.87–0.97) |
+| earlier v4 run | 0.98 | 0.64 | 0.81 | 0.83 | 0.87 | 0.93 | 0.91 |
+
+**The numbers reproduce.** The two runs give the same department accuracy on RU and EN, and the same with examples. The fields move within their ranges between runs at temperature 0 (RU "where" +0.07, "who" −0.03). That is the run-to-run noise of a cloud model on 30 gold requests: a difference smaller than it is not a result. Every answer on every set was a valid ticket on the first try (389 of 389).
+
+The `megatron-eval` row for the history classifier added in #82 first trained on the whole pool, with the near-duplicates that `--skip-similar` hides from the examples, and showed a leaked 0.63. It now leaves them out (0.41). No number above or in #82 used the leaked row.
+
 ## Choice of model
 
 **gpt-5.4-mini with prompt v3** is the model for iteration 2.
@@ -251,13 +275,13 @@ Raw runs: `out/eval/attacks/` (git-ignored); report: `megatron-eval data/attacks
 
 ## Target values
 
-| Metric | Target | Now (RU, gpt-5.4-mini v3) | Status |
+| Metric | Target | Now (RU, gpt-5.4-mini v4, final run 29.11, #21) | Status |
 |---|---|---|---|
 | Department accuracy (story 13) | ≥ 0.85 | 0.93 (0.87–0.99) | met |
 | Valid tickets (story 31) | 100 % | 100 % | met |
-| Time to ticket (story 3) | ≤ 10 s | 1.6 s median, 1.9 s p90 | met |
-| "who", "what" F1 (story 8) | ≥ 0.90 | 0.95, 0.97 | met |
-| "when", identifiers F1 | ≥ 0.85 | 0.87, 0.92 (with the shape filter, #35) | met |
-| "where" F1 | ≥ 0.75 | by words 0.64; with the vocabulary 0.81 (0.67–0.93); `systems` F1 0.91 (#34) | met with the vocabulary (lower range end 0.67); by words open |
+| Time to ticket (story 3) | ≤ 10 s | 1.4 s median, 1.7 s p90 | met |
+| "who", "what" F1 (story 8) | ≥ 0.90 | 0.95 (0.86–1.00), 0.90 (0.80–1.00) | met; "what" exactly at the target (v3: 0.97) |
+| "when", identifiers F1 | ≥ 0.85 | 0.80 (0.58–0.97), 0.92 (0.80–0.97) (with the shape filter, #35) | identifiers met; "when" below at the point estimate (v3: 0.87), the range includes the target |
+| "where" F1 | ≥ 0.75 | by words 0.71 (0.54–0.87); with the vocabulary 0.88 (0.76–0.98); `systems` F1 0.92 (#34) | met with the vocabulary (lower range end 0.76); by words open |
 | Triage time, request → ticket in work (business goal) | −30 % | triage −69 % (44–79 %) on `ru`: 31 s → 10 s, median; −46 % (−3–67 %) on `buckets`: 76 s → 41 s (#43) | met on `ru` (the author); on `buckets` (a second participant) met at the median, not proven; queue time not measured |
 | Local model as an alternative (story 30) | ≥ 0.85 accuracy, ≤ 10 s | 0.87 (0.78–0.94), 2.8 s (Qwen3.8-35B-A3B, 24 GB GPU, #44) | met at the point estimate; lower range end 0.78 |
