@@ -119,3 +119,23 @@ def test_cli_reports_attacks_without_a_dev_part(tmp_path, monkeypatch, capsys, d
     assert "history classifier (22 examples)" in report
     assert "guardrails both ways" in report
     assert "| fake | control | 6 |" in report
+
+
+def test_history_classifier_leaves_out_near_duplicates_of_the_test(
+    tmp_path, monkeypatch, departments_path
+):
+    """With --skip-similar the classifier must not learn the test requests' labels."""
+    monkeypatch.setenv("DEPARTMENTS_PATH", str(departments_path))
+    out = tmp_path / "out"
+    pool = tmp_path / "pool.jsonl"
+    test = load_requests(ATTACKS / "test.jsonl")
+    copies = [{"text": r.text, "expected": r.expected} for r in test[:3]]
+    pool.write_text(
+        (ATTACKS / "pool.jsonl").read_text()
+        + "".join(json.dumps(c, ensure_ascii=False) + "\n" for c in copies)
+    )
+    args = [str(ATTACKS), "--out", str(out), "--rounds", "10", "--examples", str(pool)]
+    assert eval_cli.main(args) == 0
+    assert "history classifier (24 examples)" in (out / "report.md").read_text()
+    assert eval_cli.main([*args, "--skip-similar", "0.8"]) == 0
+    assert "history classifier (21 examples)" in (out / "report.md").read_text()

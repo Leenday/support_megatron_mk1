@@ -176,6 +176,15 @@ def vocabulary_for(gold: list[GoldTicket]) -> list[System]:
     return systems
 
 
+def near_duplicates(index: ExampleIndex, test: list[Request]) -> set[str]:
+    """Texts of the solved tickets more similar than `skip_above` to some test request."""
+    if index.skip_above is None:
+        return set()
+    similarity = index.matrix @ index.vectorizer.transform([r.text for r in test]).T
+    best = similarity.max(axis=1).toarray().ravel()
+    return {r.text for r, s in zip(index.solved, best, strict=True) if s > index.skip_above}
+
+
 def shown_from(index: ExampleIndex, pool: list[Request], test: list[Request], k: int) -> str:
     """How many requests get at least one ticket of `pool` among their k examples."""
     texts = {r.text for r in pool}
@@ -228,14 +237,18 @@ def main(argv: list[str] | None = None) -> int:
             print(
                 f"  {path}: among the {args.k} examples of {shown_from(index, pool, test, args.k)}"
             )
-        # The service checks the model with a classifier on the same history (#73).
+        # The service checks the model with a classifier on the same history (#73). It is
+        # trained without the near-duplicates that --skip-similar hides from the examples,
+        # else it would learn the test requests' labels.
+        leaked = near_duplicates(index, test)
+        history = [r for r in index.solved if r.text not in leaked]
         classifier = DepartmentClassifier(
-            [r.text for r in index.solved], [r.expected or "" for r in index.solved]
+            [r.text for r in history], [r.expected or "" for r in history]
         )
         predicted = [classifier.predict(r.text)[0] for r in test]
         pool_reports.append(
             department_report(
-                f"history classifier ({len(index.solved)} examples)",
+                f"history classifier ({len(history)} examples)",
                 [(r.expected or "", p) for r, p in zip(test, predicted, strict=True)],
                 args.rounds,
                 args.seed,
