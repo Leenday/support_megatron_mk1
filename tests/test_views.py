@@ -77,6 +77,15 @@ def test_every_request_gets_its_own_code(client):
     assert len(set(codes)) == 2
 
 
+@pytest.mark.parametrize(("length", "accepted"), [(5000, True), (5001, False)])
+def test_text_limit_is_5000_characters(client, length, accepted):
+    """Boundary values of the input limit: the last allowed length and the first rejected."""
+    text = "Не работает VPN, сеть пропала"
+    response = send(client, text=text + "." * (length - len(text)))
+    assert response.status_code == (302 if accepted else 200)
+    assert Request.objects.exists() == accepted
+
+
 def test_contact_is_required(client):
     response = send(client, contact="", headers=RU)
     assert response.status_code == 200
