@@ -127,6 +127,14 @@ def test_empty_text_is_422(client, bot):
     assert post(client, "/api/tickets", {"text": ""}, bearer(bot)).status_code == 422
 
 
+@pytest.mark.parametrize(("length", "status"), [(5000, 201), (5001, 422)])
+def test_text_limit_is_5000_characters(client, bot, length, status):
+    """Boundary values of the input limit: the last allowed length and the first rejected."""
+    text = VPN + "." * (length - len(VPN))
+    assert post(client, "/api/tickets", {"text": text}, bearer(bot)).status_code == status
+    assert Request.objects.count() == (status == 201)
+
+
 def test_what_each_role_sees(client, bot):
     vpn = create_ticket(VPN, requester=bot).tickets.get()
     printer = create_ticket(PRINTER).tickets.get()

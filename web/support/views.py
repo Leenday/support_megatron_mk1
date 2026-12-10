@@ -6,7 +6,7 @@ consecutive and would otherwise let anyone read other people's requests.
 
 from django.conf import settings
 from django.core.cache import cache
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.crypto import constant_time_compare
@@ -14,7 +14,7 @@ from django.utils.translation import get_language
 
 from support.forms import RequestForm
 from support.models import Request, User
-from support.services import create_ticket
+from support.services import create_ticket, health
 
 
 def status_url(saved: Request) -> str:
@@ -63,3 +63,15 @@ def request_status(request: HttpRequest, pk: int, code: str) -> HttpResponse:
         "link": request.build_absolute_uri(status_url(saved)),
     }
     return render(request, "support/request_status.html", context)
+
+
+def health_check(request: HttpRequest) -> JsonResponse:
+    """200 when a request can become a ticket now, else 503 (#83): a load balancer or
+    `docker compose` reads the status code, not the body."""
+    report = health()
+    response = JsonResponse(
+        {"status": "ok" if report.ok else "degraded", **report.model_dump()},
+        status=200 if report.ok else 503,
+    )
+    response["Cache-Control"] = "no-store"
+    return response

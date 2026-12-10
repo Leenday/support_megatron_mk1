@@ -14,10 +14,10 @@ from operator import itemgetter
 from pathlib import Path
 
 import yaml
-from django.db import transaction
+from django.db import DatabaseError, connection, transaction
 from django.db.models import Count, Q, QuerySet
 from django.utils import timezone
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from megatron.classifier import DepartmentClassifier
 from megatron.departments import Department as DepartmentConfig
@@ -291,6 +291,42 @@ def import_history(path: Path, replace: bool = False) -> int:
 
 def default_extractor(config: DepartmentsConfig) -> Extractor:
     return build_extractor(config, Settings())
+
+
+class Health(BaseModel):
+    """What `/health/` reports (#83): "ok" or what is wrong, never a secret."""
+
+    database: str = Field(examples=["ok"])
+    model: str = Field(examples=["ok"])
+    backend: str = Field(examples=["openai"])
+
+    @property
+    def ok(self) -> bool:
+        return self.database == self.model == "ok"
+
+
+def health(extractor_factory: ExtractorFactory | None = None) -> Health:
+    """Whether the service can turn a request into a ticket now: the database answers and
+    holds a valid departments config, and the model server answers (cheaply, `ping`)."""
+    backend = Settings().llm_backend
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+        config = departments_config()
+    except DatabaseError as e:
+        return Health(database=type(e).__name__, model="not checked", backend=backend)
+    except ValidationError:  # e.g. no active fallback department: no ticket can be routed
+        return Health(database="invalid departments", model="not checked", backend=backend)
+    try:
+        (extractor_factory or default_extractor)(config).ping()
+    except BackendError as e:
+        model = str(e)
+    except Exception as e:  # the boundary: a probe must get an answer, and the HTTP
+        # clients raise their own errors (an Ollama timeout is httpx's, not ours).
+        model = type(e).__name__
+    else:
+        model = "ok"
+    return Health(database="ok", model=model, backend=backend)
 
 
 class ExtractResult(BaseModel):

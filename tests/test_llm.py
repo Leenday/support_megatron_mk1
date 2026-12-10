@@ -1,6 +1,7 @@
 import json
 
 import ollama
+import openai
 import pytest
 import yaml
 from openai.types.chat import ChatCompletion
@@ -365,3 +366,50 @@ def test_cli_reports_an_unconfigured_backend(monkeypatch, capsys, departments_pa
     monkeypatch.setenv("OPENAI_API_KEY", "")
     assert cli.main(["--backend", "openai", "text"]) == 1
     assert "error: LLM_BACKEND=openai needs OPENAI_API_KEY" in capsys.readouterr().err
+
+
+class Models:
+    """`ollama.Client.list` without a server."""
+
+    def __init__(self, *names: str, error: Exception | None = None) -> None:
+        self.names, self.error = names, error
+
+    def list(self) -> ollama.ListResponse:
+        if self.error:
+            raise self.error
+        return ollama.ListResponse(models=[ollama.ListResponse.Model(model=n) for n in self.names])
+
+
+def test_ping_ollama_needs_the_server_and_the_model(departments):
+    settings = Settings(_env_file=None, ollama_model="qwen3:1.7b")
+    OllamaExtractor(departments, settings, ping_client=Models("qwen3:1.7b")).ping()
+    with pytest.raises(BackendError, match="not pulled"):
+        OllamaExtractor(departments, settings, ping_client=Models("llama3:8b")).ping()
+    down = Models(error=ConnectionError("Failed to connect"))
+    with pytest.raises(BackendError, match="ConnectionError"):
+        OllamaExtractor(departments, settings, ping_client=down).ping()
+
+
+def test_ping_openai_lists_models_and_hides_the_message(departments):
+    settings = Settings(_env_file=None, openai_model="test-model")
+    calls = []
+    OpenAIExtractor(
+        departments, settings, create=lambda **kw: None, list_models=lambda: calls.append(1)
+    ).ping()
+    assert calls == [1]
+
+    def refused():
+        request = openai.DefaultHttpxClient().build_request("GET", "https://example.com/v1/models")
+        raise openai.APIError("Incorrect API key provided: sk-ab***yz", request, body=None)
+
+    extractor = OpenAIExtractor(
+        departments, settings, create=lambda **kw: None, list_models=refused
+    )
+    with pytest.raises(BackendError) as error:
+        extractor.ping()
+    assert "APIError" in str(error.value)
+    assert "sk-" not in str(error.value)
+
+
+def test_ping_fake_is_always_ok(departments):
+    FakeExtractor(departments).ping()

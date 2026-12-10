@@ -73,6 +73,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # /health/ answers 503 unless the database and the model server answer (#83); urlopen
+    # raises on 503, so `docker compose ps` shows "unhealthy". Needs localhost in
+    # DJANGO_ALLOWED_HOSTS (the default).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/', timeout=10)"]
+      interval: 30s
+      timeout: 15s
+      start_period: 60s
+      retries: 3
 
   ollama:
     image: ollama/ollama:0.40.7
